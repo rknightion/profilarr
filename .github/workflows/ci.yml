@@ -21,7 +21,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate pcd.json
-        run: python3 -m json.tool pcd.json > /dev/null
+        run: node -e 'JSON.parse(new TextDecoder("utf-8", {fatal:true,ignoreBOM:true}).decode(require("node:fs").readFileSync("pcd.json")))'
   ci-success:
     name: ci-success
     runs-on: ubuntu-latest
