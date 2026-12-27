@@ -9,13 +9,14 @@ A curated **Profilarr Compliant Database (PCD)** (`rk-profilarr-db`) providing q
 
 ## Use in Profilarr v2
 
-1. In Profilarr, open **Databases -> Link** and add this repository on branch `main`:
+1. If you are new to Profilarr, start with the [Profilarr v2 installation guide](https://v2.dictionarry.dev/profilarr-setup/installation/).
+   In Profilarr, open **Databases -> Link** and add this repository on branch `main`:
    ```text
    https://github.com/rknightion/profilarr
    ```
    Profilarr resolves the [`Dictionarry-Hub/schema`](https://github.com/Dictionarry-Hub/schema) dependency automatically from [`pcd.json`](pcd.json).
 2. Connect your Radarr and Sonarr instances under **Settings -> Arr**.
-3. Assign the profiles you want to each instance and sync.
+3. Use the profile table below to choose what to sync to each instance.
 
 ## How it works
 
@@ -60,12 +61,29 @@ Author changes inside the **Profilarr v2 app**, export each change as a new numb
 
 ## Validate locally
 
-CI checks that [`pcd.json`](pcd.json) is valid UTF-8 JSON. To verify that every OSQL operation replays cleanly against the pinned `schema` PCD with zero foreign-key violations:
+CI checks that [`pcd.json`](pcd.json) is valid UTF-8 JSON. To also replay the operations against the
+schema version in that manifest, run this from the repository root with Bash, Git, jq, GNU sort and SQLite:
 
 ```bash
-git clone --depth 1 https://github.com/Dictionarry-Hub/schema /tmp/pcd-schema
-DB=/tmp/verify.db; rm -f "$DB"
-for f in $(ls /tmp/pcd-schema/ops/*.sql | sort -V); do sqlite3 "$DB" < "$f"; done
-for f in $(ls ops/*.sql | sort -V); do sqlite3 "$DB" < "$f"; done
-sqlite3 "$DB" "PRAGMA foreign_key_check;" # empty output means clean
+(
+  set -euo pipefail
+  schema_url=https://github.com/Dictionarry-Hub/schema
+  schema_version=$(jq -er --arg url "$schema_url" '.dependencies[$url]' pcd.json)
+  scratch_dir=$(mktemp -d)
+  trap 'rm -rf "$scratch_dir"' EXIT
+  git clone --quiet --depth 1 --branch "$schema_version" "$schema_url" "$scratch_dir/schema"
+
+  for ops_dir in "$scratch_dir/schema/ops" ops; do
+    find "$ops_dir" -maxdepth 1 -name '*.sql' -print0 | sort -zV |
+      while IFS= read -r -d '' op; do
+        sqlite3 -bail "$scratch_dir/check.db" < "$op"
+      done
+  done
+
+  violations=$(sqlite3 -bail "$scratch_dir/check.db" 'PRAGMA foreign_key_check;')
+  if [ -n "$violations" ]; then
+    printf '%s\n' "$violations" >&2
+    exit 1
+  fi
+)
 ```
