@@ -1,9 +1,9 @@
 name: zizmor
+# Pull requests run enforcing Zizmor with annotations inside ci.yml via pr-metadata.yml; keep this
+# push caller on main so Code Scanning continues receiving Zizmor SARIF uploads.
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: ['**']
 permissions: {}
 jobs:
   zizmor:
