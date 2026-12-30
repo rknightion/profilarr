@@ -22,17 +22,42 @@ jobs:
           persist-credentials: false
       - name: Validate pcd.json
         run: node -e 'JSON.parse(new TextDecoder("utf-8", {fatal:true,ignoreBOM:true}).decode(require("node:fs").readFileSync("pcd.json")))'
+  pr-metadata:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: rknightion/.github/.github/workflows/pr-metadata.yml@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
+    with:
+      runs-on: ubuntu-latest
+      skip-docs-only-lint: true
+      skip-actionlint-without-workflow-changes: true
+      check-acceptance: false
+      check-privacy: false
+      check-actionlint: true
+      check-zizmor: true
+      check-dependency-review: true
   ci-success:
     name: ci-success
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
-    needs: [validate]
+    needs: [validate, pr-metadata]
     steps:
       - name: Fail if any required job did not pass
         if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: |
           echo "A required job failed: ${{ join(needs.*.result, ', ') }}"
           exit 1
+      - name: Fail if a pull request check did not run
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_METADATA: ${{ needs.pr-metadata.result }}
+        run: |
+          if [[ "$PR_METADATA" != "success" ]]; then
+            echo "pr-metadata: ${PR_METADATA}; it must pass on a pull request"
+            exit 1
+          fi
       - name: All required jobs passed
         run: echo "ci-success"
